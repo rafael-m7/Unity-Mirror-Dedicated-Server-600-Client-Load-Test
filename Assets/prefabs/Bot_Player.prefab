@@ -120,7 +120,7 @@ MonoBehaviour:
   SceneMigrationSynchronization: 1
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
-  AutoObjectParentSync: 1
+  AutoObjectParentSync: 0
   SyncOwnerTransformWhenParented: 1
   AllowOwnerToParent: 0
 --- !u!114 &6878393948128949580
@@ -153,12 +153,12 @@ MonoBehaviour:
   SyncPositionX: 1
   SyncPositionY: 1
   SyncPositionZ: 1
-  SyncRotAngleX: 1
-  SyncRotAngleY: 1
-  SyncRotAngleZ: 1
-  SyncScaleX: 1
-  SyncScaleY: 1
-  SyncScaleZ: 1
+  SyncRotAngleX: 0
+  SyncRotAngleY: 0
+  SyncRotAngleZ: 0
+  SyncScaleX: 0
+  SyncScaleY: 0
+  SyncScaleZ: 0
   PositionThreshold: 0.001
   RotAngleThreshold: 0.01
   ScaleThreshold: 0.01
@@ -181,7 +181,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a883c51a50420024fbfc7cfa13bed566, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BotMovement
-  ShowTopMostFoldoutHeaderGroup: 1
   moveSpeed: 2
 --- !u!114 &7809292151951979856
 MonoBehaviour:
@@ -195,6 +194,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b53ab50aeee9fc4b97bafc0d8245015, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BotInteractionTalking
+  LayerBots:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  IsTaking: 0
+  IsMoving:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
 --- !u!61 &8460990327954505693
 BoxCollider2D:
   m_ObjectHideFlags: 0

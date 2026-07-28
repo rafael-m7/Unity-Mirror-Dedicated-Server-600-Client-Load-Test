@@ -2,7 +2,7 @@ using System.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
-public class OnServer : NetworkBehaviour
+public class OnServer : MonoBehaviour
 {
     public delegate void OnServerBehaviour();
 
@@ -12,6 +12,6 @@ public class OnServer : NetworkBehaviour
 
     void Start()
     {
-        if(!NetworkManager.Singleton.IsListening) NetworkManager.Singleton.StartServer();
+        NetworkManager.Singleton.StartServer();
     }
 }

@@ -1,85 +1,150 @@
-using Unity.Netcode;
-using Unity.VisualScripting;
+
+using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-public class UIChatting : NetworkBehaviour
+
+public class UIChatting : MonoBehaviour 
 {
-    private BotInteractionTalking botinteractiontalking;
-    private Vector2 SelfPositionSet = Vector2.zero;
-    private UIDocument uichat;
-    private UIDocument uipanel;
-    private VisualElement element;
+    private BotInteractionTalking botInteractionTalking;
+    private UIDocument ui;
+    private VisualTreeAsset chatBody;
+    private Label titleLabel;
+    private Camera mainCamera;
+    private VisualElement root;
+    private VisualElement content;
+    private VisualElement GetActualContent;
+    int T = 0;
+    private List<VisualElement> ContentChats = new List<VisualElement>();
+    [SerializeField] private float offset = 50f;
+    [SerializeField] private int AmountPollingChatBox;
 
-    private Dialogue dialogue;
-
-    public void Initialize(BotInteractionTalking BotTalking, UIDocument uichat, UIDocument uipanel)
+    public void Initialize(BotInteractionTalking botInteraction, UIDocument uiDoc, VisualTreeAsset Chat)
     {
-        this.botinteractiontalking = BotTalking;
-        this.uichat = uichat;
-        this.uipanel = uipanel;
+        this.botInteractionTalking = botInteraction;
+        this.ui = uiDoc;
+        this.chatBody = Chat;
     }
 
-    void OnEnable()
+    private void Awake()
     {
-        dialogue = new Dialogue();
+        CreateChatMessage();
 
-        element = uichat.rootVisualElement;
-        SelfPositionSet = transform.position;
-
-        element.RegisterCallback<GeometryChangedEvent>(OnPanelInialized);
-
-        botinteractiontalking.StartTalking += () => SetText(dialogue);
-
-    }
-
-    void OnDisable()
-    {
-        botinteractiontalking.StartTalking -= () => SetText(dialogue);
-    }
-
-
-    public void SetText(Dialogue dialogue)
-    {
-        Label title = element.Q<Label>("text");
-
-        if(title == null) return;
-        int random = Random.Range(0, dialogue.dialog.Count);
-
-
-        switch (random)
+        T = 5;
+        mainCamera = Camera.main;
+        if (mainCamera == null)
         {
-            case 0:
-            title.text = dialogue.dialog[0];
-            break;
-            case 1:
-            title.text = dialogue.dialog[1];
-            break;
-            case 2:
-            title.text = dialogue.dialog[2];
-            break;
-            case 3:
-            title.text = dialogue.dialog[3];
-            break;
+            Debug.LogError("[UIChatting] FALHA: Nenhuma Main Camera encontrada na cena.");
+        }
+
+    }
+
+    void Start()
+    {
+        root = ui.rootVisualElement;
+
+        botInteractionTalking.GetBot += (bot) =>
+        {
+            TakeExactMomentChatMessage(bot);
+            OnReadyStartText();
+        };
+    }
+
+    void Update()
+    {
+        ShowChatMessage();
+    }
+
+
+    private void OnDisable()
+    {
+        botInteractionTalking.GetBot -= (bot) =>
+        {
+            TakeExactMomentChatMessage(bot);
+            OnReadyStartText();
+        };
+    }
+
+    //Create the chat messages for polling and performance code
+
+    private void CreateChatMessage()
+    {
+        if(root == null || chatBody == null) return;
+
+        for(int i = 0; i < AmountPollingChatBox; i++)
+        {
+            content = chatBody.CloneTree();
+           
+            ContentChats.Add(content);
+            root.Add(content);
+        }
+    } 
+
+    //Set the content of the text that can be whatever
+    private void OnReadyStartText()
+    {
+        if(GetActualContent == null) return;
+
+        Dialogue dialog = new Dialogue();
+
+        int rangeIndex = Random.Range(0, dialog.dialog.Count);
+
+        Label textDialog = GetActualContent.Q<Label>("ChatBody-text");
+        textDialog.text = dialog.dialog[rangeIndex];
+
+        GetActualContent.Q<Label>("text").text = textDialog.text;
+    }
+
+    //Show the UI or not
+    private void ShowChatMessage()
+    {
+        T -= (int)Time.deltaTime * 2;
+        
+        foreach(var c in ContentChats)
+        {
+            if (c.visible = true && T <= 0)
+            {
+                //Check if is the first element than remove it (problem perfomance)
+                if(c == ContentChats.First())
+                {
+                    c.visible = false;
+                    c.Clear();
+
+                    T = 5;
+                }
+            }
+            //Get the actual UI yet
+            else if(c.visible = true && T >= 0)
+            {
+                if(c == ContentChats.First())
+                {
+                    GetActualContent = ContentChats.First();
+                }
+            }
         }
     }
 
-    private void OnPanelInialized(GeometryChangedEvent evt)
+    //take the exact moment of position on bot and put the message chat on upon up the bot
+    private void TakeExactMomentChatMessage(GameObject bot)
     {
-        element.UnregisterCallback<GeometryChangedEvent>(OnPanelInialized);
-    }
+        content.RegisterCallback<GeometryChangedEvent>(evt =>
+        {
+            if(GetActualContent == null) return;
 
-    // Deixa isso para depois //
-    private Vector2 SetPositionChatBox(Vector2 position)
-    {
-        if(element.panel == null) return Vector2.zero;
+            Vector2 worldpos = mainCamera.WorldToScreenPoint(bot.transform.position);
 
-        Vector2 panelpos = element.worldBound.position;
+            Vector2 FinalPos = new Vector2(bot.transform.position.x, worldpos.y + 25);
 
-        //make the chatbox follow the player position with offset
-        uichat.rootVisualElement.style.left = position.x - panelpos.x;
-        uichat.rootVisualElement.style.top = position.y - panelpos.y;
+            float uiX = worldpos.x;
+            float uiY = Screen.height - worldpos.y;
 
-        return RuntimePanelUtils.ScreenToPanel(element.panel, panelpos);
+            GetActualContent.style.position = Position.Absolute;
+
+            float width = GetActualContent.resolvedStyle.width;
+            GetActualContent.style.left = uiX - (width / 2f);
+
+            GetActualContent.style.top = uiY + 25f;
+        });
     }
 }

@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using Unity.Netcode;
+using Unity.VisualScripting;
 using UnityEngine;
 
 /// <summary>
@@ -8,32 +11,86 @@ using UnityEngine;
 /// the function 'GetBotNearest' is responsible to get the nearest other bot
 /// that also set position of text box upon the bots and following their position
 /// </summary>/
+
 public class BotInteractionTalking : MonoBehaviour
 {
     public delegate void OnTalkingEventhandle();
+    public delegate void OnMovementEventHandler();
+
+    public delegate void StateUpdateBotRuntime();
+
+    public event OnMovementEventHandler StartMove;
+    public event OnMovementEventHandler StopMove;
 
     public event OnTalkingEventhandle StartTalking;
     public event OnTalkingEventhandle StopTalking;
 
-    public delegate GameObject GetNearestBot();
+    public delegate void GetNearestBot(GameObject Bot);
     public event GetNearestBot GetBot;
 
+    public event StateUpdateBotRuntime State;
+    
     private GameObject GetCurrentNearBot;
     private GameObject GetLastNearBot;
-    private LayerMask LayerBots;
-    private float Radiu = 10f, MinClose = 5f;
+    [SerializeField] private LayerMask LayerBots;
+    private float Radiu = 10f;
     private float distance;
 
-    public bool IsTaking = false;
+    private float timeSinceTalkingStarted = 0f;
+    private const float TALKING_DURATION = 5f;
 
-    void Update()
+    public bool IsTaking = false;
+    public NetworkVariable<bool> IsMoving = new NetworkVariable<bool>(false);
+
+    void Start()
     {
-        UpdateStateCommunication(GetBotNearest());
+        StartCoroutine(DetectBots());
     }
+
+    void Awake()
+    {
+        State += () =>
+        {
+            var getbot = GetBotNearest();
+            UpdateStateCommunication(getbot);
+            print(getbot); 
+        };
+
+        StartTalking += EnableTalking;
+        StopTalking += DisableTalking;
+
+        StartMove += EnableMove;
+        StopMove += DisableMove;
+    }
+
+    void OnDisable()
+    {
+        StartTalking -= EnableTalking;
+        StopTalking -= DisableTalking;
+
+        StartMove -= EnableMove;
+        StopMove -= DisableMove;
+
+        State -= () =>
+        {
+            var getbot = GetBotNearest();
+            UpdateStateCommunication(getbot);
+
+            print(getbot);  
+        };
+    }
+
+    public void DisableTalking() { IsTaking = false;}
+    public void EnableTalking() { IsTaking = true;}
+
+    public void EnableMove() {IsMoving.Value = true;}
+    public void DisableMove() {IsMoving.Value = false;}
 
     public GameObject GetBotNearest()
     {
         Collider2D[] hit = Physics2D.OverlapCircleAll(transform.position, Radiu, LayerBots);
+
+        float Dir = float.MaxValue;
 
         for(int i = 0; i < hit.Length; i++)
         {
@@ -41,32 +98,54 @@ public class BotInteractionTalking : MonoBehaviour
 
             distance = (hit[i].transform.position - transform.position).sqrMagnitude;
             
-            if(distance < MinClose)
+            if(distance < Dir)
             {
+                Dir = distance;
                 GetCurrentNearBot = hit[i].gameObject;
             }
 
             GetLastNearBot = GetCurrentNearBot;
-
-            return GetCurrentNearBot;
+            GetBot?.Invoke(GetCurrentNearBot);
         }
 
-        return null;
+        return GetCurrentNearBot;
     }
 
     private void UpdateStateCommunication(GameObject bot)
     {
-        if(bot != null && !IsTaking)
+        if(bot == null)
         {
-            IsTaking = true;
-            StartTalking?.Invoke();
-            print("Starting conversation between: " + gameObject.name + " " + bot.name);
+            timeSinceTalkingStarted = 0f;
+            StartMove?.Invoke();
         }
-        else if (bot == null && IsTaking)
+        else if(bot != null && !IsTaking)
         {
-            IsTaking = false;
-            StopTalking?.Invoke();
-            print("The conversation between: " + gameObject.name + " and " + bot.name + " it´s over");
+            print(bot.name + " " + " Detected");
+            StopMove?.Invoke();
+            StartTalking?.Invoke();
+            timeSinceTalkingStarted = 0f;
+        }
+        else if (IsTaking)
+        {
+            timeSinceTalkingStarted += Time.deltaTime;
+
+            if(timeSinceTalkingStarted >= TALKING_DURATION)
+            {
+                StopTalking?.Invoke();
+                StartMove?.Invoke();
+                timeSinceTalkingStarted = 0f;
+            }
+        }
+    }
+
+    IEnumerator DetectBots()
+    {
+        while (true)
+        {
+            print("Hel");
+            State?.Invoke();
+            GetBotNearest();
+            yield return new WaitForSeconds(0.4f);
         }
     }
 }
