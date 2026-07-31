@@ -14,6 +14,6 @@ public class BootstrapClient : MonoBehaviour
     
     void Awake()
     {
-        _UIChatting.Initialize(_BotInteractionTalking, _UI, _UIChat);
+        
     }
 }

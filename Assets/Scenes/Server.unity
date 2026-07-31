@@ -204,6 +204,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a2337906c90aa2045b8cd5cb691eec5e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SpawServerLogic
+  ShowTopMostFoldoutHeaderGroup: 1
 --- !u!114 &613621722
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -297,10 +298,10 @@ MonoBehaviour:
   NetworkConfig:
     ProtocolVersion: 0
     NetworkTransport: {fileID: 868641619}
-    PlayerPrefab: {fileID: 0}
+    PlayerPrefab: {fileID: 1061526419079783951, guid: 39eb99fabf7adba4b9ac63469224e0f8, type: 3}
     Prefabs:
       NetworkPrefabsLists:
-      - {fileID: 11400000, guid: 4e23dc0edc8502b4592691bf35186066, type: 2}
+      - {fileID: 11400000, guid: 7eb8e6e5281c9044ab00c31a3c953989, type: 2}
     TickRate: 30
     ClientConnectionBufferTimeout: 10
     ConnectionApproval: 0

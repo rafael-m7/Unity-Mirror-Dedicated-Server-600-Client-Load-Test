@@ -1,150 +1,187 @@
-
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
-
-public class UIChatting : MonoBehaviour 
+public class UIChatting : MonoBehaviour
 {
-    private BotInteractionTalking botInteractionTalking;
-    private UIDocument ui;
-    private VisualTreeAsset chatBody;
-    private Label titleLabel;
+    [SerializeField] private UIDocument ui;
+    [SerializeField] private VisualTreeAsset chatBody;
+    [SerializeField] private float offset = 25f;
+    [SerializeField] private int amountPollingChatBox = 5;
+    [SerializeField] private bool debugLog = true;
+
     private Camera mainCamera;
     private VisualElement root;
-    private VisualElement content;
-    private VisualElement GetActualContent;
-    int T = 0;
-    private List<VisualElement> ContentChats = new List<VisualElement>();
-    [SerializeField] private float offset = 50f;
-    [SerializeField] private int AmountPollingChatBox;
+    private Dialogue dialogue;
+    private float nextClientLog;
 
-    public void Initialize(BotInteractionTalking botInteraction, UIDocument uiDoc, VisualTreeAsset Chat)
+    private class ChatSlot
     {
-        this.botInteractionTalking = botInteraction;
-        this.ui = uiDoc;
-        this.chatBody = Chat;
+        public VisualElement element;
+        public GameObject targetBot;
+        public bool active;
     }
+
+    private readonly List<ChatSlot> slots = new List<ChatSlot>();
+    private readonly Dictionary<BotInteractionTalking, ChatSlot> activeSlots = new Dictionary<BotInteractionTalking, ChatSlot>();
+    private readonly List<BotInteractionTalking> toRemove = new List<BotInteractionTalking>();
+    private readonly List<BotInteractionTalking> botSnapshot = new List<BotInteractionTalking>();
 
     private void Awake()
     {
-        CreateChatMessage();
-
-        T = 5;
         mainCamera = Camera.main;
+
         if (mainCamera == null)
         {
-            Debug.LogError("[UIChatting] FALHA: Nenhuma Main Camera encontrada na cena.");
+            Debug.LogError("[UIChatting] Nenhuma Main Camera encontrada.");
         }
-
     }
 
-    void Start()
+    private void Start()
     {
+        if (ui == null || chatBody == null)
+        {
+            Debug.LogError("[UIChatting] Atribua UIDocument e VisualTreeAsset no Inspector.");
+            enabled = false;
+            return;
+        }
+
         root = ui.rootVisualElement;
-
-        botInteractionTalking.GetBot += (bot) =>
-        {
-            TakeExactMomentChatMessage(bot);
-            OnReadyStartText();
-        };
+        dialogue = new Dialogue();
+        CreatePool();
     }
 
-    void Update()
+    private void CreatePool()
     {
-        ShowChatMessage();
-    }
-
-
-    private void OnDisable()
-    {
-        botInteractionTalking.GetBot -= (bot) =>
+        for (int i = 0; i < amountPollingChatBox; i++)
         {
-            TakeExactMomentChatMessage(bot);
-            OnReadyStartText();
-        };
-    }
-
-    //Create the chat messages for polling and performance code
-
-    private void CreateChatMessage()
-    {
-        if(root == null || chatBody == null) return;
-
-        for(int i = 0; i < AmountPollingChatBox; i++)
-        {
-            content = chatBody.CloneTree();
-           
-            ContentChats.Add(content);
-            root.Add(content);
-        }
-    } 
-
-    //Set the content of the text that can be whatever
-    private void OnReadyStartText()
-    {
-        if(GetActualContent == null) return;
-
-        Dialogue dialog = new Dialogue();
-
-        int rangeIndex = Random.Range(0, dialog.dialog.Count);
-
-        Label textDialog = GetActualContent.Q<Label>("ChatBody-text");
-        textDialog.text = dialog.dialog[rangeIndex];
-
-        GetActualContent.Q<Label>("text").text = textDialog.text;
-    }
-
-    //Show the UI or not
-    private void ShowChatMessage()
-    {
-        T -= (int)Time.deltaTime * 2;
-        
-        foreach(var c in ContentChats)
-        {
-            if (c.visible = true && T <= 0)
-            {
-                //Check if is the first element than remove it (problem perfomance)
-                if(c == ContentChats.First())
-                {
-                    c.visible = false;
-                    c.Clear();
-
-                    T = 5;
-                }
-            }
-            //Get the actual UI yet
-            else if(c.visible = true && T >= 0)
-            {
-                if(c == ContentChats.First())
-                {
-                    GetActualContent = ContentChats.First();
-                }
-            }
+            VisualElement element = chatBody.CloneTree();
+            element.style.position = Position.Absolute;
+            element.visible = false;
+            root.Add(element);
+            slots.Add(new ChatSlot { element = element });
         }
     }
 
-    //take the exact moment of position on bot and put the message chat on upon up the bot
-    private void TakeExactMomentChatMessage(GameObject bot)
+    private void Update()
     {
-        content.RegisterCallback<GeometryChangedEvent>(evt =>
+        botSnapshot.Clear();
+        botSnapshot.AddRange(BotInteractionTalking.ActiveBots);
+
+        if (debugLog && Time.time >= nextClientLog)
         {
-            if(GetActualContent == null) return;
+            nextClientLog = Time.time + 2f;
+            Debug.Log($"[UI-CLIENT] Total de bots visíveis: {botSnapshot.Count}");
 
-            Vector2 worldpos = mainCamera.WorldToScreenPoint(bot.transform.position);
+            foreach (var bot in botSnapshot)
+            {
+                if (bot == null)
+                    continue;
 
-            Vector2 FinalPos = new Vector2(bot.transform.position.x, worldpos.y + 25);
+                Debug.Log($"[UI-CLIENT] '{bot.gameObject.name}' | IsMoving={bot.IsMoving.Value} | IsTalking={bot.IsTalking.Value}");
+            }
+        }
 
-            float uiX = worldpos.x;
-            float uiY = Screen.height - worldpos.y;
+        toRemove.Clear();
 
-            GetActualContent.style.position = Position.Absolute;
+        foreach (var kvp in activeSlots)
+        {
+            BotInteractionTalking bot = kvp.Key;
+            ChatSlot slot = kvp.Value;
 
-            float width = GetActualContent.resolvedStyle.width;
-            GetActualContent.style.left = uiX - (width / 2f);
+            if (bot == null || !bot.IsTalking.Value)
+            {
+                HideSlot(slot);
+                toRemove.Add(bot);
+                continue;
+            }
 
-            GetActualContent.style.top = uiY + 25f;
-        });
+            UpdatePosition(slot);
+        }
+
+        foreach (var bot in toRemove)
+        {
+            activeSlots.Remove(bot);
+        }
+
+        foreach (var bot in botSnapshot)
+        {
+            if (bot == null || !bot.IsTalking.Value)
+                continue;
+
+            if (activeSlots.ContainsKey(bot))
+                continue;
+
+            ChatSlot slot = GetFreeSlot();
+
+            if (slot == null)
+                continue;
+
+            slot.targetBot = bot.gameObject;
+            slot.active = true;
+            slot.element.visible = true;
+            SetRandomText(slot.element);
+            activeSlots[bot] = slot;
+            UpdatePosition(slot);
+        }
+    }
+
+    private ChatSlot GetFreeSlot()
+    {
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (!slots[i].active)
+                return slots[i];
+        }
+
+        return null;
+    }
+
+    private void HideSlot(ChatSlot slot)
+    {
+        slot.active = false;
+        slot.targetBot = null;
+        slot.element.visible = false;
+    }
+
+    private void SetRandomText(VisualElement element)
+    {
+        int index = Random.Range(0, dialogue.dialog.Count);
+        string message = dialogue.dialog[index];
+
+        Label body = element.Q<Label>("ChatBody-text");
+        if (body != null)
+            body.text = message;
+
+        Label title = element.Q<Label>("text");
+        if (title != null)
+            title.text = message;
+    }
+
+    private void UpdatePosition(ChatSlot slot)
+    {
+        if (mainCamera == null || slot.targetBot == null)
+            return;
+
+        Vector3 screenPos = mainCamera.WorldToScreenPoint(slot.targetBot.transform.position);
+
+        if (screenPos.z < 0f)
+        {
+            slot.element.visible = false;
+            return;
+        }
+
+        slot.element.visible = true;
+
+        IPanel panel = ui.rootVisualElement.panel;
+        Vector2 panelPos = panel != null
+            ? RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPos.x, screenPos.y))
+            : new Vector2(screenPos.x, Screen.height - screenPos.y);
+
+        float width = slot.element.resolvedStyle.width;
+        float height = slot.element.resolvedStyle.height;
+
+        slot.element.style.left = panelPos.x - (width * 0.5f);
+        slot.element.style.top = panelPos.y - height - offset;
     }
 }
